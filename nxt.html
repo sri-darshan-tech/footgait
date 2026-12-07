@@ -1,0 +1,580 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Piezo Voltage, Force, Pressure & Person Health Monitor</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 20px;
+      font-family: "Segoe UI", Arial, sans-serif;
+      background: #090d16;
+      color: #f1f5f9;
+    }
+    .app {
+      max-width: 1140px;
+      margin: 0 auto;
+    }
+    .topbar {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 18px;
+      padding-bottom: 14px;
+      border-bottom: 1px solid #1e293b;
+    }
+    .topbar h1 {
+      margin: 0;
+      font-size: 22px;
+      color: #f8fafc;
+    }
+    .status-line {
+      font-size: 13px;
+      color: #94a3b8;
+      margin-top: 4px;
+    }
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+    button {
+      border: none;
+      border-radius: 8px;
+      padding: 9px 14px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      background: #2563eb;
+      color: #ffffff;
+    }
+    button:hover { background: #1d4ed8; }
+    button.connected { background: #dc2626; }
+    button.connected:hover { background: #b91c1c; }
+    button.secondary { background: #334155; }
+    button.secondary:hover { background: #475569; }
+    button.export { background: #0f766e; }
+    button.export:hover { background: #115e59; }
+
+    .metrics {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+    .card {
+      background: #111827;
+      border: 1px solid #1f2937;
+      border-radius: 12px;
+      padding: 15px;
+    }
+    .label {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.7px;
+      color: #94a3b8;
+      margin-bottom: 6px;
+    }
+    .big {
+      font-size: 26px;
+      font-weight: 700;
+      color: #38bdf8;
+    }
+    .note {
+      font-size: 12px;
+      color: #cbd5e1;
+      margin-top: 6px;
+      line-height: 1.4;
+    }
+
+    .main-grid {
+      display: grid;
+      grid-template-columns: 1.45fr 1fr;
+      gap: 14px;
+      margin-bottom: 16px;
+    }
+    @media (max-width: 880px) {
+      .main-grid { grid-template-columns: 1fr; }
+    }
+
+    canvas.chart {
+      width: 100%;
+      height: 250px;
+      background: #0b1120;
+      border-radius: 8px;
+      display: block;
+    }
+
+    .inputs-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+    label {
+      display: block;
+      font-size: 12px;
+      color: #cbd5e1;
+      margin-bottom: 4px;
+    }
+    input[type="number"] {
+      width: 100%;
+      padding: 8px 10px;
+      border-radius: 8px;
+      border: 1px solid #334155;
+      background: #0b1120;
+      color: #f8fafc;
+      font-size: 14px;
+    }
+
+    .alert-box {
+      border-radius: 10px;
+      padding: 12px 14px;
+      font-weight: 700;
+      font-size: 13px;
+      margin-bottom: 10px;
+    }
+    .low-box { background: rgba(56, 189, 248, 0.14); color: #7dd3fc; border: 1px solid rgba(56, 189, 248, 0.35); }
+    .ok-box { background: rgba(34, 197, 94, 0.14); color: #86efac; border: 1px solid rgba(34, 197, 94, 0.35); }
+    .high-box { background: rgba(239, 68, 68, 0.16); color: #fca5a5; border: 1px solid rgba(239, 68, 68, 0.4); }
+
+    ul.issues {
+      margin: 8px 0 0 0;
+      padding-left: 18px;
+      font-size: 13px;
+      line-height: 1.55;
+      color: #e2e8f0;
+    }
+    .bottom-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+      gap: 14px;
+    }
+    .formula-box {
+      background: #0b1120;
+      border: 1px solid #1e293b;
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-size: 12px;
+      color: #cbd5e1;
+      margin-top: 8px;
+      line-height: 1.5;
+    }
+    .disclaimer {
+      margin-top: 14px;
+      font-size: 12px;
+      color: #94a3b8;
+      line-height: 1.45;
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <div class="topbar">
+      <div>
+        <h1>Voltage → Force & Pressure Health Monitor</h1>
+        <div id="status" class="status-line">Status: Disconnected (USB Serial @ 9600 baud)</div>
+      </div>
+      <div class="actions">
+        <button id="connectBtn" type="button">Connect Arduino</button>
+        <button id="simBtn" type="button" class="secondary">Demo Pulse</button>
+        <button id="exportBtn" type="button" class="export">Export CSV</button>
+        <button id="resetBtn" type="button" class="secondary">Reset</button>
+      </div>
+    </div>
+
+    <!-- Live Conversion Cards -->
+    <div class="metrics">
+      <div class="card">
+        <div class="label">Sensor Voltage</div>
+        <div id="voltNow" class="big">0.00 V</div>
+        <div id="peakVolt" class="note">Peak: 0.00 V | Avg: 0.00 V</div>
+      </div>
+      <div class="card">
+        <div class="label">Estimated Force</div>
+        <div id="forceNow" class="big">0.0 N</div>
+        <div id="eqMass" class="note">Approx. mass eq.: 0.0 kg</div>
+      </div>
+      <div class="card">
+        <div class="label">Estimated Pressure</div>
+        <div id="pressureNow" class="big">0.0 kPa</div>
+        <div id="peakPressure" class="note">Peak pressure: 0.0 kPa</div>
+      </div>
+      <div class="card">
+        <div class="label">Person Load Status</div>
+        <div id="statusShort" class="big">Low</div>
+        <div id="sampleInfo" class="note">Samples: 0</div>
+      </div>
+    </div>
+
+    <!-- Graph + Conversion Parameters -->
+    <div class="main-grid">
+      <div class="card">
+        <div class="label">Live Pressure & Voltage Graph</div>
+        <canvas id="graphCanvas" class="chart" width="640" height="250"></canvas>
+        <div class="note">Blue curve: Pressure (scaled to 0–250 kPa chart) | Green dashed line: 120 kPa high-pressure marker</div>
+      </div>
+
+      <div class="card">
+        <div class="label">Voltage → Force & Pressure Calibration</div>
+        <div class="inputs-row">
+          <div>
+            <label for="maxForceInput">Full-Scale Force at 5V (N)</label>
+            <input id="maxForceInput" type="number" value="500" min="10" max="5000" step="10" />
+          </div>
+          <div>
+            <label for="areaCm2Input">Contact / Pad Area (cm²)</label>
+            <input id="areaCm2Input" type="number" value="25" min="1" max="1000" step="1" />
+          </div>
+        </div>
+        <div class="label">Person Body Weight Reference (kg)</div>
+        <div class="inputs-row" style="grid-template-columns: 1fr;">
+          <div>
+            <input id="personWeightInput" type="number" value="65" min="20" max="250" step="1" />
+          </div>
+        </div>
+        <div id="weightRatioNote" class="note">Current force is 0% of a 65 kg (~638 N) body weight reference.</div>
+        <div class="formula-box">
+          <strong>Conversion used:</strong><br />
+          Force (N) = (Voltage / 5.0) × FullScaleForce(N)<br />
+          Pressure (kPa) = Force (N) / (Area_cm2 / 10,000) / 1,000
+        </div>
+      </div>
+    </div>
+
+    <!-- Force & Pressure Issues in a Person -->
+    <div class="bottom-grid">
+      <div class="card">
+        <div class="label">Current Force & Pressure Assessment</div>
+        <div id="alertBox" class="alert-box low-box">LOW FORCE & PRESSURE — UNLOADED OR LIGHT CONTACT</div>
+        <ul id="currentIssues" class="issues">
+          <li><strong>Current reading:</strong> Very low force and pressure on the sensor.</li>
+          <li><strong>What low force/pressure can mean in a person:</strong> Offloading or avoiding weight on one foot/limb can cause an uneven walk (limp/gait asymmetry), hip or lower-back compensation, or incomplete push-off.</li>
+          <li><strong>Check:</strong> If testing a step or weight, make sure the sensor is positioned where pressure transfers cleanly.</li>
+        </ul>
+      </div>
+
+      <div class="card">
+        <div class="label">What High Force & High Pressure Cause in a Person</div>
+        <ul class="issues">
+          <li><strong>High Force (N) → Joint & Musculoskeletal Strain:</strong> High mechanical force transmitted through the foot/limb travels up through the ankle, knee, hip, and lower spine. Repeated high impact increases joint shock, muscle fatigue, tendon strain, and soreness—especially if body weight is higher or surfaces are hard.</li>
+          <li><strong>High Pressure (kPa = Force / Area) → Localized Tissue & Skin Stress:</strong> Even moderate force concentrated into a <em>small area</em> creates high pressure. High localized plantar pressure can cause heel pain (plantar fascia stress), forefoot/ball-of-foot pain (metatarsalgia), skin calluses or blisters, and reduced blood flow in compressed soft tissue.</li>
+          <li><strong>Prolonged High Pressure → Circulation & Fatigue Issues:</strong> Keeping high pressure on the same spot or standing/pressing continuously without shifting weight can restrict local micro-circulation and speed up muscle and foot fatigue.</li>
+          <li><strong>Practical Ways to Reduce Risk:</strong> Increase contact area (cushioned insoles/mats/wider support), reduce abrupt stomping or heavy impact, shift weight periodically, wear supportive footwear, and consult a doctor or physiotherapist if pain persists.</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="disclaimer">
+      <strong>Disclaimer:</strong> This website is for educational and engineering demonstration purposes only. A piezo sensor does not measure clinical plantar pressure or diagnose medical conditions. Always seek advice from a qualified healthcare professional or podiatrist for pain, injury, or health concerns.
+    </div>
+  </div>
+
+  <script>
+    let port = null;
+    let reader = null;
+    let pipePromise = null;
+    let isConnected = false;
+
+    let lastVoltage = 0;
+    let peakVoltage = 0;
+    let sumVoltage = 0;
+    let peakPressure = 0;
+    let sampleCount = 0;
+    const logs = [];
+    const pressureSeries = Array(120).fill(0);
+
+    const connectBtn = document.getElementById("connectBtn");
+    const simBtn = document.getElementById("simBtn");
+    const exportBtn = document.getElementById("exportBtn");
+    const resetBtn = document.getElementById("resetBtn");
+
+    const maxForceInput = document.getElementById("maxForceInput");
+    const areaCm2Input = document.getElementById("areaCm2Input");
+    const personWeightInput = document.getElementById("personWeightInput");
+
+    const statusEl = document.getElementById("status");
+    const voltNowEl = document.getElementById("voltNow");
+    const peakVoltEl = document.getElementById("peakVolt");
+    const forceNowEl = document.getElementById("forceNow");
+    const eqMassEl = document.getElementById("eqMass");
+    const pressureNowEl = document.getElementById("pressureNow");
+    const peakPressureEl = document.getElementById("peakPressure");
+    const statusShortEl = document.getElementById("statusShort");
+    const sampleInfoEl = document.getElementById("sampleInfo");
+    const weightRatioNoteEl = document.getElementById("weightRatioNote");
+    const alertBoxEl = document.getElementById("alertBox");
+    const currentIssuesEl = document.getElementById("currentIssues");
+
+    const graphCanvas = document.getElementById("graphCanvas");
+    const gCtx = graphCanvas.getContext("2d");
+
+    function setConnectedUI(connected, msg) {
+      isConnected = connected;
+      connectBtn.textContent = connected ? "Disconnect Arduino" : "Connect Arduino";
+      connectBtn.classList.toggle("connected", connected);
+      if (msg) statusEl.textContent = msg;
+    }
+
+    function computeForceAndPressure(voltage) {
+      const fullScaleForce = Math.max(1, parseFloat(maxForceInput.value) || 500);
+      const areaCm2 = Math.max(0.5, parseFloat(areaCm2Input.value) || 25);
+      const clampedV = Math.max(0, Math.min(5, voltage));
+
+      const forceN = (clampedV / 5.0) * fullScaleForce;
+      const areaM2 = areaCm2 / 10000.0;
+      const pressureKpa = (forceN / areaM2) / 1000.0;
+      return { forceN, pressureKpa };
+    }
+
+    function drawGraph() {
+      const w = graphCanvas.width;
+      const h = graphCanvas.height;
+      gCtx.clearRect(0, 0, w, h);
+
+      const maxScale = 250; // kPa scale on graph
+
+      gCtx.strokeStyle = "#1e293b";
+      gCtx.lineWidth = 1;
+      for (let i = 1; i <= 4; i++) {
+        const y = (h / 5) * i;
+        gCtx.beginPath();
+        gCtx.moveTo(0, y);
+        gCtx.lineTo(w, y);
+        gCtx.stroke();
+      }
+
+      // 120 kPa reference marker
+      const markerY = h - 16 - (Math.min(120, maxScale) / maxScale) * (h - 32);
+      gCtx.save();
+      gCtx.setLineDash([6, 6]);
+      gCtx.strokeStyle = "rgba(74, 222, 128, 0.55)";
+      gCtx.beginPath();
+      gCtx.moveTo(0, markerY);
+      gCtx.lineTo(w, markerY);
+      gCtx.stroke();
+      gCtx.restore();
+
+      gCtx.strokeStyle = "#38bdf8";
+      gCtx.lineWidth = 2.5;
+      gCtx.beginPath();
+      const dx = w / (pressureSeries.length - 1);
+      pressureSeries.forEach((p, idx) => {
+        const clamped = Math.max(0, Math.min(maxScale, p));
+        const x = idx * dx;
+        const y = h - 16 - (clamped / maxScale) * (h - 32);
+        if (idx === 0) gCtx.moveTo(x, y);
+        else gCtx.lineTo(x, y);
+      });
+      gCtx.stroke();
+    }
+
+    function updateHealthAssessment(forceN, pressureKpa) {
+      const personKg = Math.max(20, parseFloat(personWeightInput.value) || 65);
+      const bodyWeightN = personKg * 9.81;
+      const pctBW = ((forceN / bodyWeightN) * 100).toFixed(0);
+      const eqKg = (forceN / 9.81).toFixed(1);
+
+      eqMassEl.textContent = `Approx. mass eq.: ${eqKg} kg`;
+      weightRatioNoteEl.textContent = `Current force (${forceN.toFixed(1)} N) is ~${pctBW}% of a ${personKg} kg (~${bodyWeightN.toFixed(0)} N) body weight reference.`;
+
+      alertBoxEl.classList.remove("low-box", "ok-box", "high-box");
+
+      if (pressureKpa < 25) {
+        statusShortEl.textContent = "Low";
+        alertBoxEl.classList.add("low-box");
+        alertBoxEl.textContent = "LOW FORCE & PRESSURE (< 25 kPa) — LIGHT OR UNLOADED";
+        currentIssuesEl.innerHTML = `
+          <li><strong>Current state:</strong> Low force (${forceN.toFixed(1)} N) and low pressure (${pressureKpa.toFixed(1)} kPa).</li>
+          <li><strong>Issues if force/pressure is too low in a person:</strong> Favoring or offloading one foot/limb can cause an asymmetrical walk, pelvic/hip imbalance, or lower-back strain from compensating.</li>
+          <li><strong>What to do:</strong> Ensure natural weight transfer during testing, or check sensor mounting if a step is not flexing the piezo disc.</li>
+        `;
+      } else if (pressureKpa <= 120) {
+        statusShortEl.textContent = "Moderate";
+        alertBoxEl.classList.add("ok-box");
+        alertBoxEl.textContent = "MODERATE FORCE & PRESSURE (25–120 kPa)";
+        currentIssuesEl.innerHTML = `
+          <li><strong>Current state:</strong> Moderate force (${forceN.toFixed(1)} N) and pressure (${pressureKpa.toFixed(1)} kPa).</li>
+          <li><strong>Issues to watch in a person:</strong> Even moderate pressure can cause stiffness, foot fatigue, or localized discomfort if held continuously without shifting posture.</li>
+          <li><strong>What to do:</strong> Maintain smooth movement, distribute load across a wider cushioned surface, and take periodic breaks.</li>
+        `;
+      } else {
+        statusShortEl.textContent = "High";
+        alertBoxEl.classList.add("high-box");
+        alertBoxEl.textContent = "HIGH FORCE / HIGH PRESSURE (> 120 kPa) — ELEVATED RISK";
+        currentIssuesEl.innerHTML = `
+          <li><strong>Current state:</strong> High estimated pressure (${pressureKpa.toFixed(1)} kPa) and force (${forceN.toFixed(1)} N).</li>
+          <li><strong>Issues high force & pressure cause in a person:</strong> High force stresses ankles, knees, hips, and lower back; high pressure on a small area can irritate plantar fascia, cause heel/forefoot pain, form calluses/blisters, and reduce local circulation.</li>
+          <li><strong>What to do:</strong> Soften impacts/stomping, increase contact area with cushioned padding/footwear, shift weight regularly, and rest if pain occurs.</li>
+        `;
+      }
+    }
+
+    function applyVoltage(voltage, overrideForceN) {
+      lastVoltage = Math.max(0, Math.min(5, voltage));
+      sampleCount++;
+      sumVoltage += lastVoltage;
+      if (lastVoltage > peakVoltage) peakVoltage = lastVoltage;
+      const avgVoltage = sumVoltage / sampleCount;
+
+      const calc = computeForceAndPressure(lastVoltage);
+      const forceN = typeof overrideForceN === "number" ? overrideForceN : calc.forceN;
+      const areaCm2 = Math.max(0.5, parseFloat(areaCm2Input.value) || 25);
+      const pressureKpa = (forceN / (areaCm2 / 10000.0)) / 1000.0;
+      if (pressureKpa > peakPressure) peakPressure = pressureKpa;
+
+      pressureSeries.push(pressureKpa);
+      pressureSeries.shift();
+
+      logs.push({
+        timestamp: new Date().toISOString(),
+        voltage: lastVoltage.toFixed(2),
+        force_n: forceN.toFixed(1),
+        pressure_kpa: pressureKpa.toFixed(1),
+        area_cm2: areaCm2.toFixed(1)
+      });
+
+      voltNowEl.textContent = `${lastVoltage.toFixed(2)} V`;
+      peakVoltEl.textContent = `Peak: ${peakVoltage.toFixed(2)} V | Avg: ${avgVoltage.toFixed(2)} V`;
+      forceNowEl.textContent = `${forceN.toFixed(1)} N`;
+      pressureNowEl.textContent = `${pressureKpa.toFixed(1)} kPa`;
+      peakPressureEl.textContent = `Peak pressure: ${peakPressure.toFixed(1)} kPa`;
+      sampleInfoEl.textContent = `Samples: ${sampleCount}`;
+
+      updateHealthAssessment(forceN, pressureKpa);
+      drawGraph();
+    }
+
+    function recalculateFromInputs() {
+      if (sampleCount === 0) {
+        updateHealthAssessment(0, 0);
+        return;
+      }
+      const calc = computeForceAndPressure(lastVoltage);
+      updateHealthAssessment(calc.forceN, calc.pressureKpa);
+      drawGraph();
+    }
+
+    async function disconnectSerial() {
+      try {
+        if (reader) {
+          await reader.cancel();
+          reader.releaseLock();
+          reader = null;
+        }
+        if (pipePromise) {
+          await pipePromise.catch(() => {});
+          pipePromise = null;
+        }
+        if (port) {
+          await port.close();
+          port = null;
+        }
+      } catch (_) {}
+      setConnectedUI(false, "Status: Disconnected (USB Serial @ 9600 baud)");
+    }
+
+    connectBtn.addEventListener("click", async () => {
+      if (isConnected) {
+        await disconnectSerial();
+        return;
+      }
+
+      if (!("serial" in navigator)) {
+        setConnectedUI(false, "Status: Web Serial requires Google Chrome or Microsoft Edge.");
+        return;
+      }
+
+      try {
+        setConnectedUI(false, "Status: Select your Arduino UNO COM port in the popup...");
+        port = await navigator.serial.requestPort();
+        await port.open({ baudRate: 9600 });
+        setConnectedUI(true, "Status: Connected to Arduino UNO (9600 baud)");
+
+        const decoder = new TextDecoderStream();
+        pipePromise = port.readable.pipeTo(decoder.writable);
+        reader = decoder.readable.getReader();
+
+        let buffer = "";
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buffer += value;
+          const lines = buffer.split("\n");
+          buffer = lines.pop();
+
+          for (const line of lines) {
+            const clean = line.trim();
+            if (!clean) continue;
+            try {
+              const d = JSON.parse(clean);
+              if (d.ready) {
+                statusEl.textContent = `Status: Connected & Calibrated (Baseline: ${d.baseline})`;
+                continue;
+              }
+              const v = typeof d.voltage === "number" ? d.voltage : 0;
+              const f = typeof d.forceN === "number" ? d.forceN : undefined;
+              applyVoltage(v, f);
+            } catch (_) {}
+          }
+        }
+      } catch (err) {
+        await disconnectSerial();
+        setConnectedUI(false, `Status: Could not connect (${err && err.message ? err.message : "close Serial Monitor & check USB"}).`);
+      }
+    });
+
+    simBtn.addEventListener("click", () => {
+      const v = Number((0.1 + Math.random() * 4.2).toFixed(2));
+      applyVoltage(v);
+    });
+
+    exportBtn.addEventListener("click", () => {
+      if (!logs.length) {
+        statusEl.textContent = "Status: No samples logged yet to export.";
+        return;
+      }
+      const header = "timestamp,voltage_v,force_n,pressure_kpa,area_cm2\n";
+      const rows = logs.map(r => `${r.timestamp},${r.voltage},${r.force_n},${r.pressure_kpa},${r.area_cm2}`).join("\n");
+      const blob = new Blob([header + rows], { type: "text/csv" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "piezo_force_pressure_log.csv";
+      a.click();
+      URL.revokeObjectURL(url);
+    });
+
+    resetBtn.addEventListener("click", () => {
+      lastVoltage = 0;
+      peakVoltage = 0;
+      sumVoltage = 0;
+      peakPressure = 0;
+      sampleCount = 0;
+      logs.length = 0;
+      pressureSeries.fill(0);
+
+      voltNowEl.textContent = "0.00 V";
+      peakVoltEl.textContent = "Peak: 0.00 V | Avg: 0.00 V";
+      forceNowEl.textContent = "0.0 N";
+      pressureNowEl.textContent = "0.0 kPa";
+      peakPressureEl.textContent = "Peak pressure: 0.0 kPa";
+      sampleInfoEl.textContent = "Samples: 0";
+      updateHealthAssessment(0, 0);
+      drawGraph();
+    });
+
+    maxForceInput.addEventListener("input", recalculateFromInputs);
+    areaCm2Input.addEventListener("input", recalculateFromInputs);
+    personWeightInput.addEventListener("input", recalculateFromInputs);
+
+    updateHealthAssessment(0, 0);
+    drawGraph();
+  </script>
+</body>
+</html>
